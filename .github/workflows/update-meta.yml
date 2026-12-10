@@ -5,45 +5,48 @@ on:
     - cron: '0 * * * *'  # Every hour
   workflow_dispatch:  # Manual trigger
 
+permissions:
+  contents: write  # needed to push meta_data.json
+
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      
+      - uses: actions/checkout@v4
+
       - name: Fetch Smogon 2026 data
+        id: fetch
         run: |
-          # Try multiple 2026 format URLs
-          curl -s "https://www.smogon.com/stats/2026-01/gen9vgc2026regulationh-0.txt" || \
-          curl -s "https://www.smogon.com/stats/2026-01/gen9vgc2026-0.txt" || \
-          curl -s "https://www.smogon.com/stats/2026-01/gen9vgc2026doubles-0.txt" > smogon_2026.txt
-          
-          # Parse the data
-          grep -E '^ \|' smogon_2026.txt | \
-          awk -F'|' 'NR>1 && $3 !~ /^[[:space:]]*$/ {gsub(/^[ \t]+|[ \t]+$/, "", $3); gsub(/%/, "", $4); print "\""$3"\": " $4}' | \
-          head -100 > temp.json
-          
-          echo "{" > meta_data.json
-          cat temp.json | paste -sd, - >> meta_data.json
-          echo "}" >> meta_data.json
-      
-      - name: Clean up data
+          # Try each candidate stats file; -f makes curl fail on 404 so the next one is tried
+          for url in \
+            "https://www.smogon.com/stats/2026-01/gen9vgc2026regulationh-0.txt" \
+            "https://www.smogon.com/stats/2026-01/gen9vgc2026-0.txt" \
+            "https://www.smogon.com/stats/2026-01/gen9vgc2026doubles-0.txt"; do
+            if curl -fsSL "$url" -o smogon_2026.txt && grep -qE '^ \|' smogon_2026.txt; then
+              echo "Fetched $url"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::warning::No Smogon stats file could be fetched; leaving meta_data.json unchanged."
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+
+      - name: Build meta_data.json
+        if: steps.fetch.outputs.ok == 'true'
         run: |
-          sed -i 's/\"\"/\"/g' meta_data.json
-          sed -i 's/,[[:space:]]*}/}/g' meta_data.json
-          sed -i '/^[[:space:]]*"":/d' meta_data.json
-          
-          # Add metadata
-          echo "{\"season\": \"VGC 2026\", \"regulation\": \"H\", \"last_fetched\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"data\": " > temp_meta.json
-          cat meta_data.json >> temp_meta.json
-          echo "}" >> temp_meta.json
-          mv temp_meta.json meta_data.json
-      
+          # Rows look like: | 1    | Incineroar         | 45.123% | ...
+          grep -E '^ \| +[0-9]+ +\|' smogon_2026.txt | \
+          awk -F'|' '{name=$3; pct=$4; gsub(/^[ \t]+|[ \t]+$/, "", name); gsub(/[ \t%]/, "", pct); if (name != "") printf "%s\"%s\": %s", (n++ ? ", " : ""), name, pct}' > data.txt
+
+          printf '{"season": "VGC 2026", "regulation": "H", "last_fetched": "%s", "data": {%s}}\n' \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat data.txt)" > meta_data.json
+          python3 -m json.tool meta_data.json > /dev/null  # fail the job rather than commit invalid JSON
+
       - name: Commit and push
-      - name: Commit and push
+        if: steps.fetch.outputs.ok == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add meta_data.json
-          git diff --quiet && git diff --staged --quiet || git commit -m "Auto-update VGC 2026 meta data $(date +'%Y-%m-%d %H:%M:%S')"
+          git diff --staged --quiet || git commit -m "Auto-update VGC 2026 meta data $(date +'%Y-%m-%d %H:%M:%S')"
           git push
