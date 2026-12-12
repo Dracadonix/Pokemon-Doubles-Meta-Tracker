@@ -109,6 +109,15 @@ body{background:var(--bg);color:var(--txt);min-height:100vh}
 .meta-list{display:flex;flex-direction:column;gap:5px}
 .mrow{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 14px;display:flex;align-items:center;gap:10px;transition:border-color 0.12s}
 .mrow:hover{border-color:var(--border2)}
+.mrow{cursor:pointer;flex-wrap:wrap}
+.mset{flex-basis:100%;display:none;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:10px 0 2px 32px;border-top:1px solid var(--border);margin-top:4px}
+.mrow.open .mset{display:grid}
+.mset-h{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--txt3);font-family:'Barlow Condensed',sans-serif;margin-bottom:3px}
+.mset-r{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--txt);line-height:1.6}
+.mset-r span:last-child{color:var(--txt2);font-family:'Barlow Condensed',sans-serif}
+.bcard-ab{font-size:9px;color:var(--txt3);text-align:center}
+.bcard-moves{font-size:9px;color:var(--txt2);text-align:center;line-height:1.35;margin-top:2px}
+.mrole .chev{color:var(--txt3)}
 .mrank{font-size:11px;font-weight:700;color:var(--txt3);font-family:'Barlow Condensed',sans-serif;width:22px;text-align:right;flex-shrink:0}
 .mrow img{width:38px;height:38px;object-fit:contain;image-rendering:pixelated;flex-shrink:0}
 .minfo{flex:1;min-width:0}
@@ -485,6 +494,13 @@ function applyLive(data){
       POKEMON.push(p); byName.set(name,p);
     }
     p.liveUsage=pct;
+    if(/-Mega/.test(name)) p.mega=true;
+    const set=data.sets&&data.sets[name];
+    if(set){
+      p.set=set;
+      if(set.items&&set.items[0]) p.item=set.items[0][0];
+      if(set.abilities&&set.abilities[0]) p.ability=set.abilities[0][0];
+    }
   }
   // Re-tier by live usage rank
   const ranked=POKEMON.filter(p=>p.liveUsage>0).sort((a,b)=>b.liveUsage-a.liveUsage);
@@ -499,6 +515,17 @@ function applyUsage(){
   }
   POKEMON.sort((a,b)=>b.usage-a.usage);
 }
+const SET_SECTIONS=[['moves','Moves'],['abilities','Abilities'],['items','Items'],['tera_types','Tera'],['teammates','Teammates']];
+function setHTML(p){
+  if(!p.set) return '<div class="mset"><div class="mset-r"><span>No set data for this Pokémon yet.</span></div></div>';
+  let h='<div class="mset">';
+  for(const [k,label] of SET_SECTIONS){
+    const rows=p.set[k]; if(!rows||!rows.length) continue;
+    h+=`<div><div class="mset-h">${label}</div>${rows.map(([n,pct])=>`<div class="mset-r"><span>${esc(n)}</span><span>${pct}%</span></div>`).join('')}</div>`;
+  }
+  return h+'</div>';
+}
+function topMoves(p,n){return p.set&&p.set.moves?p.set.moves.slice(0,n).map(m=>m[0]):[];}
 function renderSource(){
   const el=document.getElementById('meta-source');
   if(!live){el.textContent='Using built-in usage estimates (live Smogon data not available yet).';return;}
@@ -616,7 +643,9 @@ function renderPredictions(){
       <img src="${pokeImg(p)}" alt="${p.name}">
       <div class="bcard-name">${p.name}</div>
       ${p.mega?'<div class="bcard-mega">MEGA ✦</div>':''}
-      <div class="bcard-item">${p.item}</div>
+      <div class="bcard-item">${esc(p.item)}</div>
+      ${p.ability?`<div class="bcard-ab">${esc(p.ability)}</div>`:''}
+      ${p.set?`<div class="bcard-moves">${topMoves(p,4).map(esc).join('<br>')}</div>`:''}
       <button class="item-toggle${pred.confirmed?' conf':''}" onclick="toggleConf('${p.name}')">${pred.confirmed?'✓ Seen':'Mark as seen'}</button>
     </div>`;
   }
@@ -670,15 +699,17 @@ function renderMeta(){
   const maxU=top[0]?top[0].usage:100;
   list.innerHTML=top.map((p,i)=>{
     const tc='chip-'+(p.tier==='A+'?'Ap':p.tier);
-    return`<div class="mrow">
+    const info=p.set?[p.ability,p.item].filter(Boolean).map(esc).join(' · ')+' <span class="chev">▾</span>':`${p.role} · ${esc(p.item)}`;
+    return`<div class="mrow" onclick="this.classList.toggle('open')">
       <div class="mrank">#${i+1}</div>
       <img src="${pokeImg(p)}" alt="${p.name}">
-      <div class="minfo"><div class="mname">${p.name}${p.mega?' ✦':''}</div><div class="mrole">${p.role} · ${p.item}</div></div>
+      <div class="minfo"><div class="mname">${p.name}${p.mega?' ✦':''}</div><div class="mrole">${info}</div></div>
       <div class="mbar-wrap">
         <div class="mbar-bg"><div class="mbar-fill" style="width:${Math.round((p.usage/maxU)*100)}%"></div></div>
         <div class="mpct">${p.usage}% usage</div>
       </div>
       <div class="tier-chip ${tc}">${p.tier}</div>
+      ${live?setHTML(p):''}
     </div>`;
   }).join('');
 }
