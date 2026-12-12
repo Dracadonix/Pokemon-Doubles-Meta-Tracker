@@ -118,7 +118,7 @@ def main():
             "sets": {k: v for k, v in fetch_sets(month, fmt).items() if k in usage},
         }
         with open(OUT, "w") as f:
-            json.dump(data, f, indent=1, ensure_ascii=False)
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
             f.write("\n")
         print(f"Wrote {len(usage)} Pokémon and {len(data['sets'])} sets from {data['source']}")
         return 0
