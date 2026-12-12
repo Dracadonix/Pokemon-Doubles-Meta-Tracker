@@ -20,10 +20,12 @@
 - **New Additions:** Terapagos, Walking Wake, Iron Crown
 
 ## 🚀 How It Works
-1. GitHub Actions fetches Smogon 2026 data every hour
-2. Data is saved to `meta_data.json`
-3. GitHub Pages serves the website
-4. Your browser displays live 2026 meta data
+1. Every hour a GitHub Action runs `scripts/update_meta.py`, which finds the newest month on [smogon.com/stats](https://www.smogon.com/stats/) and the newest Pokémon Champions VGC format in it (e.g. `gen9championsvgc2026regmb`)
+2. Usage percentages are saved to `meta_data.json` (only committed when the numbers change)
+3. GitHub Pages serves the website, which loads `meta_data.json` for live usage, tiers and the current regulation
+4. If the file is missing, the site falls back to its built-in estimates
+
+Run the update locally with `python3 scripts/update_meta.py`.
 
 ## 🛠️ Setup
 1. Fork this repository

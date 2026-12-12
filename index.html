@@ -125,6 +125,9 @@ body{background:var(--bg);color:var(--txt);min-height:100vh}
 .chip-B{background:rgba(55,138,221,0.15);color:var(--blue);border:1px solid rgba(55,138,221,0.3)}
 .chip-C{background:var(--bg3);color:var(--txt3);border:1px solid var(--border)}
 
+.meta-source{font-size:11px;color:var(--txt3);margin-bottom:10px}
+.meta-source a{color:var(--txt2)}
+
 /* LOG */
 .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:1.25rem}
 .scard{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center}
@@ -173,9 +176,9 @@ html{scrollbar-width:thin;scrollbar-color:var(--bg4) var(--bg)}
   <div class="hdr-ball"></div>
   <div class="hdr-txt">
     <h1>Champions Doubles Tracker</h1>
-    <p>Predict · Track · Learn — Regulation M-A</p>
+    <p>Predict · Track · Learn — <span id="reg-label">Regulation M-A</span></p>
   </div>
-  <span class="season-pill">M-1 SEASON</span>
+  <span class="season-pill" id="season-pill">M-1 SEASON</span>
 </div>
 
 <div class="tabs">
@@ -241,6 +244,7 @@ html{scrollbar-width:thin;scrollbar-color:var(--bg4) var(--bg)}
     <button class="fpill" onclick="filterMeta(this,'weather')">Weather</button>
     <button class="fpill" onclick="filterMeta(this,'mega')">Has Mega</button>
   </div>
+  <div class="meta-source" id="meta-source">Using built-in usage estimates.</div>
   <div class="meta-list" id="meta-list"></div>
 </div>
 
@@ -435,25 +439,86 @@ POKEMON.sort((a,b)=>b.usage-a.usage);
 
 let oppTeam=[], myTeam=[], predictions=[], metaFilter='all', battleResult=null, matchLog=[];
 
-// Persist the match log and learned usage rates between visits
-const STORE_KEY='champions-doubles-tracker-v1';
+// Persist the match log and "Confirm & Learn" boosts between visits.
+// Boosts are stored separately from usage so live Smogon data can refresh underneath them.
+const STORE_KEY='champions-doubles-tracker-v2';
+let learned={};
 function loadState(){
   try{
     const d=JSON.parse(localStorage.getItem(STORE_KEY)||'{}');
     if(Array.isArray(d.matchLog)) matchLog=d.matchLog;
-    if(d.usage) for(const p of POKEMON){ if(typeof d.usage[p.name]==='number') p.usage=d.usage[p.name]; }
-    POKEMON.sort((a,b)=>b.usage-a.usage);
+    if(d.learned&&typeof d.learned==='object') learned=d.learned;
+    if(!d.matchLog){ // carry the log over from v1
+      const old=JSON.parse(localStorage.getItem('champions-doubles-tracker-v1')||'{}');
+      if(Array.isArray(old.matchLog)) matchLog=old.matchLog;
+    }
   }catch(e){}
+  applyUsage();
 }
 function saveState(){
+  try{ localStorage.setItem(STORE_KEY,JSON.stringify({matchLog,learned})); }catch(e){}
+}
+
+// ---- Live usage from meta_data.json (written hourly by the GitHub Action) ----
+let live=null;
+const BASE_USAGE=new Map(RAW.map(p=>[p.name,p.usage]));
+const toID=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
+function showdownSprite(name){
+  const base=POKEMON.find(p=>name.startsWith(p.name+'-'));
+  const sp=base?toID(base.name):toID(name.split('-')[0]);
+  const form=base?toID(name.slice(base.name.length+1)):toID(name.split('-').slice(1).join(''));
+  return `https://play.pokemonshowdown.com/sprites/gen5/${sp}${form?'-'+form:''}.png`;
+}
+function applyLive(data){
+  const usage=data&&data.usage;
+  if(!usage||!Object.keys(usage).length) return false;
+  live=data;
+  const byName=new Map(POKEMON.map(p=>[p.name,p]));
+  for(const p of POKEMON){ p.liveUsage=0; }
+  for(const [name,pct] of Object.entries(usage)){
+    let p=byName.get(name);
+    if(!p){
+      // A form (Rotom-Wash) or a species the built-in list doesn't have
+      const base=POKEMON.find(x=>name.startsWith(x.name+'-'));
+      p=base?{...base,name,sprite:showdownSprite(name)}
+            :{id:0,name,tier:'C',role:'unknown',tags:[],item:'—',mega:false,sprite:showdownSprite(name)};
+      POKEMON.push(p); byName.set(name,p);
+    }
+    p.liveUsage=pct;
+  }
+  // Re-tier by live usage rank
+  const ranked=POKEMON.filter(p=>p.liveUsage>0).sort((a,b)=>b.liveUsage-a.liveUsage);
+  ranked.forEach((p,i)=>{p.tier=i<3?'S':i<10?'A+':i<25?'A':i<60?'B':'C';});
+  POKEMON.filter(p=>!p.liveUsage).forEach(p=>{p.tier='C';});
+  return true;
+}
+function applyUsage(){
+  for(const p of POKEMON){
+    const baseU=live?Math.round((p.liveUsage||0)*10)/10:(BASE_USAGE.get(p.name)??p.usage);
+    p.usage=Math.min(100,Math.round((baseU+(learned[p.name]||0))*10)/10);
+  }
+  POKEMON.sort((a,b)=>b.usage-a.usage);
+}
+function renderSource(){
+  const el=document.getElementById('meta-source');
+  if(!live){el.textContent='Using built-in usage estimates (live Smogon data not available yet).';return;}
+  const [y,m]=live.month.split('-');
+  const mon=new Date(+y,+m-1,1).toLocaleString(undefined,{month:'long',year:'numeric'});
+  const battles=live.battles?` · ${live.battles.toLocaleString()} battles`:'';
+  el.innerHTML=`Live usage from <a href="${esc(live.source)}" target="_blank" rel="noopener">Smogon</a> · Regulation ${esc(live.regulation)} · ${esc(mon)}${esc(battles)}`;
+  document.getElementById('reg-label').textContent='Regulation '+live.regulation;
+  document.getElementById('season-pill').textContent=live.regulation+' · '+mon.toUpperCase();
+}
+async function loadLive(){
   try{
-    const usage={}; for(const p of POKEMON) usage[p.name]=p.usage;
-    localStorage.setItem(STORE_KEY,JSON.stringify({matchLog,usage}));
+    const r=await fetch('meta_data.json',{cache:'no-cache'});
+    if(!r.ok) return;
+    if(applyLive(await r.json())){ applyUsage(); updateAll(); renderMeta(); renderSource(); }
   }catch(e){}
 }
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
-function pokeImg(id){return`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`}
+function pokeImg(p){return p.sprite||`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`}
 
 function renderSlots(arr,cid,side){
   const c=document.getElementById(cid);
@@ -463,7 +528,7 @@ function renderSlots(arr,cid,side){
     d.className='slot'+(arr[i]?' filled':'');
     if(arr[i]){
       const p=arr[i];
-      d.innerHTML=`<button class="slot-x" onclick="removeSlot('${side}',${i})">✕</button><img src="${pokeImg(p.id)}" alt="${p.name}"><div class="slot-name">${p.name}</div><div class="slot-item">${p.item}</div>${p.mega?'<div class="slot-mega">MEGA ✦</div>':''}`;
+      d.innerHTML=`<button class="slot-x" onclick="removeSlot('${side}',${i})">✕</button><img src="${pokeImg(p)}" alt="${p.name}"><div class="slot-name">${p.name}</div><div class="slot-item">${p.item}</div>${p.mega?'<div class="slot-mega">MEGA ✦</div>':''}`;
     } else {
       d.innerHTML=`<span class="slot-empty">+</span>`;
     }
@@ -498,7 +563,7 @@ function renderGrid(){
     const btn=document.createElement('button');
     btn.className='pb'+(inOpp?' sel-opp':inMe?' sel-me':full?' dis':'');
     const tc='t-'+(p.tier==='A+'?'Ap':p.tier);
-    btn.innerHTML=`<span class="tier-badge ${tc}">${p.tier}</span><img src="${pokeImg(p.id)}" alt="${p.name}" loading="lazy"><div class="pb-name">${p.name}</div>`;
+    btn.innerHTML=`<span class="tier-badge ${tc}">${p.tier}</span><img src="${pokeImg(p)}" alt="${p.name}" loading="lazy"><div class="pb-name">${p.name}</div>`;
     btn.onclick=()=>togglePoke(p,side);
     grid.appendChild(btn);
   }
@@ -548,7 +613,7 @@ function renderPredictions(){
     const pct=Math.min(99,Math.round(50+(p.usage/100)*44));
     html+=`<div class="bcard${pred.confirmed?' confirmed':''}">
       <div class="bcard-prob">${pct}%</div>
-      <img src="${pokeImg(p.id)}" alt="${p.name}">
+      <img src="${pokeImg(p)}" alt="${p.name}">
       <div class="bcard-name">${p.name}</div>
       ${p.mega?'<div class="bcard-mega">MEGA ✦</div>':''}
       <div class="bcard-item">${p.item}</div>
@@ -572,10 +637,10 @@ function confirmAndLearn(){
   predictions.forEach(pred=>{
     if(pred.confirmed){
       const poke=POKEMON.find(x=>x.name===pred.p.name);
-      if(poke) poke.usage=Math.min(100,poke.usage+2);
+      if(poke) learned[poke.name]=(learned[poke.name]||0)+2;
     }
   });
-  POKEMON.sort((a,b)=>b.usage-a.usage);
+  applyUsage();
   saveState();
   alert('Usage rates updated. Keep tracking to improve predictions!');
   newBattle();
@@ -590,6 +655,7 @@ function newBattle(){
 function renderMeta(){
   const list=document.getElementById('meta-list');
   let filtered=POKEMON.filter(p=>{
+    if(live&&!p.usage) return false;
     if(metaFilter==='all') return true;
     if(metaFilter==='S') return p.tier==='S';
     if(metaFilter==='A+') return p.tier==='A+';
@@ -606,7 +672,7 @@ function renderMeta(){
     const tc='chip-'+(p.tier==='A+'?'Ap':p.tier);
     return`<div class="mrow">
       <div class="mrank">#${i+1}</div>
-      <img src="${pokeImg(p.id)}" alt="${p.name}">
+      <img src="${pokeImg(p)}" alt="${p.name}">
       <div class="minfo"><div class="mname">${p.name}${p.mega?' ✦':''}</div><div class="mrole">${p.role} · ${p.item}</div></div>
       <div class="mbar-wrap">
         <div class="mbar-bg"><div class="mbar-fill" style="width:${Math.round((p.usage/maxU)*100)}%"></div></div>
@@ -673,6 +739,8 @@ loadState();
 updateAll();
 renderMeta();
 renderLog();
+renderSource();
+loadLive();
 </script>
 </body>
 </html>
