@@ -35,6 +35,60 @@ def pick_format(month):
     return max(found, key=lambda f: (found[f][0], len(found[f][1]), found[f][1]))
 
 
+# How many entries to keep per section of the moveset file
+SET_LIMITS = {"abilities": 3, "items": 5, "moves": 8, "tera types": 3, "teammates": 6}
+PCT_LINE_RE = re.compile(r"^\s*\|\s*(.+?)\s+\+?([\d.]+)%\s*\|\s*$")
+BORDER_RE = re.compile(r"^\s*\+-+\+\s*$")
+
+
+def parse_movesets(text):
+    """Parse a Smogon moveset .txt into {pokemon: {section: [[name, pct], ...]}}.
+
+    Each Pokémon is a run of +----+ delimited blocks: the first holds its name,
+    the next its raw counts, then one block per section (Abilities, Items,
+    Moves, Teammates, ...) whose first line is the heading.
+    """
+    sets, blocks, cur = {}, [], []
+    for line in text.splitlines():
+        if BORDER_RE.match(line):
+            if cur:
+                blocks.append(cur)
+            cur = []
+        elif line.strip().startswith("|"):
+            cur.append(line.strip().strip("|").strip())
+    if cur:
+        blocks.append(cur)
+
+    name = None
+    for i, block in enumerate(blocks):
+        # A name block is a single line followed by a "Raw count" block
+        if len(block) == 1 and i + 1 < len(blocks) and blocks[i + 1] and blocks[i + 1][0].startswith("Raw count"):
+            name = block[0]
+            sets[name] = {}
+            continue
+        if not name or not block:
+            continue
+        heading = block[0].lower()
+        if heading not in SET_LIMITS:
+            continue
+        entries = []
+        for line in block[1:]:
+            m = PCT_LINE_RE.match("| " + line + " |")
+            if not m or m.group(1) in ("Other", "Nothing"):
+                continue
+            entries.append([m.group(1), round(float(m.group(2)), 1)])
+        sets[name][heading.replace(" ", "_")] = entries[: SET_LIMITS[heading]]
+    return sets
+
+
+def fetch_sets(month, fmt):
+    try:
+        return parse_movesets(get(f"{BASE}{month}/moveset/{fmt}-{CUTOFF}.txt"))
+    except Exception as e:  # sets are a bonus; never block the usage update on them
+        print(f"::warning::Could not load movesets: {e}")
+        return {}
+
+
 def main():
     months = sorted(set(re.findall(r'href="(\d{4}-\d{2})(?:-DLC\d+)?/"', get(BASE))), reverse=True)
     for month in months[:3]:  # newest month first; fall back if it has no Champions VGC file yet
@@ -61,11 +115,12 @@ def main():
             "source": f"{BASE}{month}/{fmt}-{CUTOFF}.txt",
             "last_fetched": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "usage": usage,
+            "sets": {k: v for k, v in fetch_sets(month, fmt).items() if k in usage},
         }
         with open(OUT, "w") as f:
-            json.dump(data, f, indent=1, ensure_ascii=False)
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
             f.write("\n")
-        print(f"Wrote {len(usage)} Pokémon from {data['source']}")
+        print(f"Wrote {len(usage)} Pokémon and {len(data['sets'])} sets from {data['source']}")
         return 0
     print("::warning::No Champions VGC stats found in the last 3 months; meta_data.json unchanged")
     return 0
