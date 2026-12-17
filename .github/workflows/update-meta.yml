@@ -1,4 +1,4 @@
-name: Update Pokémon Meta Data
+name: Update Pokémon Meta Data and News
 
 on:
   schedule:
@@ -25,14 +25,17 @@ jobs:
       - name: Fetch latest Smogon Champions VGC usage
         run: python3 scripts/update_meta.py
 
+      - name: Fetch latest VGC news
+        run: python3 scripts/update_news.py
+
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add meta_data.json 2>/dev/null || exit 0
-          # Ignore runs where only the timestamp changed
-          if git diff --staged --quiet || [ "$(git diff --staged -U0 | grep -E '^[-+] ' | grep -vc last_fetched)" = "0" ]; then
+          # The scripts only rewrite a file when its contents (not just the fetch time) changed
+          git add meta_data.json news.json 2>/dev/null || git add meta_data.json 2>/dev/null || exit 0
+          if git diff --staged --quiet; then
             echo "No new data"; exit 0
           fi
-          git commit -m "Auto-update meta data $(date -u +'%Y-%m-%d %H:%M')"
+          git commit -m "Auto-update meta data and news $(date -u +'%Y-%m-%d %H:%M')"
           git push

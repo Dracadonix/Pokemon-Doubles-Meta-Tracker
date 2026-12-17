@@ -89,6 +89,16 @@ def fetch_sets(month, fmt):
         return {}
 
 
+def unchanged(path, data):
+    """True when the file already holds the same stats (ignoring the fetch time)."""
+    try:
+        with open(path) as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return {k: v for k, v in old.items() if k != "last_fetched"} == {k: v for k, v in data.items() if k != "last_fetched"}
+
+
 def main():
     months = sorted(set(re.findall(r'href="(\d{4}-\d{2})(?:-DLC\d+)?/"', get(BASE))), reverse=True)
     for month in months[:3]:  # newest month first; fall back if it has no Champions VGC file yet
@@ -117,6 +127,9 @@ def main():
             "usage": usage,
             "sets": {k: v for k, v in fetch_sets(month, fmt).items() if k in usage},
         }
+        if unchanged(OUT, data):
+            print(f"No new data in {data['source']}")
+            return 0
         with open(OUT, "w") as f:
             json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
             f.write("\n")

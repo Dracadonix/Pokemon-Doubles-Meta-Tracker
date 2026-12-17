@@ -30,6 +30,23 @@ body{background:var(--bg);color:var(--txt);min-height:100vh}
 .hdr-txt p{font-size:12px;color:var(--txt2);margin-top:1px}
 .season-pill{margin-left:auto;background:var(--red-l);color:var(--red);font-size:11px;font-weight:700;padding:5px 12px;border-radius:20px;font-family:'Barlow Condensed',sans-serif;letter-spacing:1px;white-space:nowrap;border:1px solid var(--red)}
 
+.hdr-right{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.hdr-right .season-pill{margin-left:0}
+.clock{text-align:right;font-family:'Barlow Condensed',sans-serif;line-height:1.1}
+.clock-time{font-size:20px;font-weight:700;color:var(--txt);letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.clock-day{font-size:11px;color:var(--txt2);text-transform:uppercase;letter-spacing:1px}
+
+/* NEWS */
+.news-list{display:flex;flex-direction:column;gap:8px}
+.news-item{display:block;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;color:inherit;text-decoration:none;transition:border-color .12s}
+a.news-item:hover{border-color:var(--border2)}
+.news-item.pinned{border-color:rgba(216,90,48,.35);background:linear-gradient(0deg,rgba(216,90,48,.06),rgba(216,90,48,.06)),var(--bg2)}
+.news-meta{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--txt3);margin-bottom:4px}
+.news-src{font-family:'Barlow Condensed',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--red)}
+.news-title{font-size:14px;font-weight:500;color:var(--txt);line-height:1.3}
+.news-sum{font-size:12px;color:var(--txt2);margin-top:4px;line-height:1.4}
+.news-foot{font-size:11px;color:var(--txt3);margin-top:12px;text-align:center}
+
 /* TABS */
 .tabs{display:flex;gap:3px;margin-bottom:1.5rem;background:var(--bg2);padding:4px;border-radius:10px;border:1px solid var(--border)}
 .tab{flex:1;padding:9px 0;font-size:13px;font-weight:500;text-align:center;border:none;background:transparent;color:var(--txt2);cursor:pointer;border-radius:7px;transition:all 0.15s;font-family:'Barlow',sans-serif}
@@ -168,7 +185,8 @@ body{background:var(--bg);color:var(--txt);min-height:100vh}
   .hdr{flex-wrap:wrap;gap:10px;margin-bottom:1.25rem}
   .hdr-ball{width:36px;height:36px}
   .hdr-txt h1{font-size:19px}
-  .season-pill{margin-left:0;order:3}
+  .hdr-right{flex-direction:row;align-items:center;justify-content:space-between;width:100%;margin-left:0;order:3}
+  .clock{text-align:left}
   .tab{font-size:12px;padding:8px 0}
   .two-col{grid-template-columns:1fr}
   .slot{min-height:64px}
@@ -234,13 +252,20 @@ html{scrollbar-width:thin;scrollbar-color:var(--bg4) var(--bg)}
     <h1>Champions Doubles Tracker</h1>
     <p>Predict · Track · Learn — <span id="reg-label">Regulation M-A</span></p>
   </div>
-  <span class="season-pill" id="season-pill">M-1 SEASON</span>
+  <div class="hdr-right">
+    <div class="clock" aria-live="off">
+      <div class="clock-time" id="clock-time">--:--</div>
+      <div class="clock-day" id="clock-day"></div>
+    </div>
+    <span class="season-pill" id="season-pill">M-1 SEASON</span>
+  </div>
 </div>
 
 <div class="tabs">
   <button class="tab active" onclick="switchTab('predict',this)">Battle Predictor</button>
   <button class="tab" onclick="switchTab('meta',this)">Meta Stats</button>
   <button class="tab" onclick="switchTab('log',this)">Match Log</button>
+  <button class="tab" onclick="switchTab('news',this)">News</button>
 </div>
 
 <!-- PREDICT TAB -->
@@ -303,6 +328,13 @@ html{scrollbar-width:thin;scrollbar-color:var(--bg4) var(--bg)}
   </div>
   <div class="meta-source" id="meta-source">Using built-in usage estimates.</div>
   <div class="meta-list" id="meta-list"></div>
+</div>
+
+<!-- NEWS TAB -->
+<div id="tab-news" class="panel">
+  <div class="section-h">Latest VGC news</div>
+  <div class="news-list" id="news-list"><div class="empty-state">Loading news…</div></div>
+  <div class="news-foot" id="news-foot"></div>
 </div>
 
 <!-- LOG TAB -->
@@ -806,7 +838,7 @@ function setResult(r){
 
 function logBattle(){
   if(!battleResult){alert('Select Win or Loss first.');return;}
-  matchLog.unshift({result:battleResult,opp:document.getElementById('log-opp').value.trim(),me:document.getElementById('log-me').value.trim(),note:document.getElementById('log-note').value.trim(),date:new Date().toLocaleDateString()});
+  matchLog.unshift({result:battleResult,opp:document.getElementById('log-opp').value.trim(),me:document.getElementById('log-me').value.trim(),note:document.getElementById('log-note').value.trim(),date:new Date().toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})});
   document.getElementById('log-opp').value='';
   document.getElementById('log-me').value='';
   document.getElementById('log-note').value='';
@@ -836,12 +868,65 @@ function renderLog(){
   </div>`).join('');
 }
 
+// ---- Clock: the visitor's local day and time ----
+function tickClock(){
+  const now=new Date();
+  document.getElementById('clock-time').textContent=now.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  document.getElementById('clock-day').textContent=now.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short',year:'numeric'});
+}
+tickClock();
+setTimeout(()=>{tickClock();setInterval(tickClock,60000);},(60-new Date().getSeconds())*1000);
+
+// ---- News from news.json (written by the GitHub Action) ----
+let news=null;
+function safeUrl(u){return /^https?:\/\//i.test(u||'')?u:null;}
+function timeAgo(iso){
+  const d=new Date(iso), mins=Math.round((Date.now()-d)/60000);
+  if(isNaN(mins)) return '';
+  if(mins<60) return Math.max(mins,1)+'m ago';
+  if(mins<1440) return Math.round(mins/60)+'h ago';
+  if(mins<10080) return Math.round(mins/1440)+'d ago';
+  return d.toLocaleDateString(undefined,{day:'numeric',month:'short'});
+}
+function renderNews(){
+  const items=[];
+  if(live){
+    const [y,m]=live.month.split('-');
+    const mon=new Date(+y,+m-1,1).toLocaleString(undefined,{month:'long',year:'numeric'});
+    const top=Object.entries(live.usage).sort((a,b)=>b[1]-a[1]).slice(0,3);
+    items.push({pinned:true,source:'Meta update',title:`${mon} usage stats for Regulation ${live.regulation} are in`,
+      summary:`Top picks: ${top.map(([n,p])=>`${n} ${p.toFixed(1)}%`).join(', ')}${live.battles?` from ${live.battles.toLocaleString()} battles`:''}. See Meta Stats for the full list.`,
+      url:live.source});
+  }
+  if(news&&Array.isArray(news.items)) items.push(...news.items);
+  const el=document.getElementById('news-list');
+  if(!items.length){el.innerHTML='<div class="empty-state">No news yet. Stories show up here once the hourly update has run.</div>';return;}
+  el.innerHTML=items.map(n=>{
+    const url=safeUrl(n.url), tag=url?'a':'div';
+    const attrs=url?` href="${esc(url)}" target="_blank" rel="noopener"`:'';
+    const when=n.date?`<span title="${esc(new Date(n.date).toLocaleString())}">${timeAgo(n.date)}</span>`:'';
+    return `<${tag} class="news-item${n.pinned?' pinned':''}"${attrs}>
+      <div class="news-meta"><span class="news-src">${esc(n.source||'')}</span>${when}</div>
+      <div class="news-title">${esc(n.title||'')}</div>
+      ${n.summary?`<div class="news-sum">${esc(n.summary)}</div>`:''}
+    </${tag}>`;
+  }).join('');
+  document.getElementById('news-foot').textContent=news&&news.last_fetched?`News checked ${timeAgo(news.last_fetched)} · opens the original story in a new tab`:'';
+}
+async function loadNews(){
+  try{
+    const r=await fetch('news.json',{cache:'no-cache'});
+    if(r.ok) news=await r.json();
+  }catch(e){}
+  renderNews();
+}
+
 loadState();
 updateAll();
 renderMeta();
 renderLog();
 renderSource();
-loadLive();
+loadLive().then(loadNews);
 </script>
 </body>
 </html>
