@@ -25,13 +25,16 @@ VGC_WORDS = re.compile(
     r"international championships?|tournament|play!? pok[eé]mon|mega)\b",
     re.I,
 )
+GOOGLE_NEWS = (
+    "https://news.google.com/rss/search?q=Pokemon+(%22Pokemon+Champions%22+OR+VGC+OR+%22Play+Pokemon%22)"
+    "+-site:youtube.com+-site:tradingview.com+when:30d&hl=en-US&gl=US&ceid=US:en"
+)
 FEEDS = [
     ("Victory Road", "https://victoryroad.pro/feed/", None),
-    ("r/VGC", "https://old.reddit.com/r/VGC/top/.rss?t=week", None),
-    ("Bulbanews", "https://bulbanews.bulbagarden.net/feed/", VGC_WORDS),
-    ("PokéBeach", "https://www.pokebeach.com/feed", VGC_WORDS),
-    ("Google News", "https://news.google.com/rss/search?q=%22Pokemon+Champions%22+OR+VGC+when:30d&hl=en-US&gl=US&ceid=US:en", VGC_WORDS),
+    # Google News titles end in " - Publisher"; the publisher becomes the source
+    ("Google News", GOOGLE_NEWS, re.compile(r"pok[eé]mon", re.I)),
 ]
+PER_SOURCE = 15
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 TAG_RE = re.compile(r"<[^>]+>")
@@ -110,14 +113,20 @@ def main():
             title, summary = clean(title), clean(summary, 220)
             if not title or not link or not date or date < cutoff or link in seen:
                 continue
-            if keep and not keep.search(title + " " + summary):
+            if keep and not (keep.search(title) and VGC_WORDS.search(title + " " + summary)):
                 continue
+            shown_source = source
+            if source == "Google News" and " - " in title:
+                title, shown_source = title.rsplit(" - ", 1)
+                summary = ""  # Google's summary just repeats the title
+            if count >= PER_SOURCE:
+                break
             seen.add(link)
             count += 1
             items.append({
                 "title": title,
                 "url": link.strip(),
-                "source": source,
+                "source": shown_source,
                 "date": date.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "summary": summary,
             })
