@@ -110,12 +110,13 @@ def unchanged(path, data):
 
 def main():
     cutoff = datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
-    items, seen, ok = [], set(), 0
+    items, seen, ok, failed = [], set(), 0, set()
     for source, url, keep in FEEDS:
         try:
             entries = list(parse_feed(get(url)))
         except Exception as e:
             print(f"::warning::Could not read {source} feed: {e}")
+            failed.add(source)
             continue
         ok += 1
         count = 0
@@ -142,6 +143,7 @@ def main():
                 "title": title,
                 "url": link.strip(),
                 "source": shown_source,
+                "feed": source,
                 "date": date.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "summary": summary,
             })
@@ -149,6 +151,16 @@ def main():
     if not ok:
         print("::warning::No news feed could be read; news.json unchanged")
         return 0
+    # Keep the last stories of a feed that was down this run, so they don't vanish for an hour
+    try:
+        with open(OUT) as f:
+            old = json.load(f).get("items", [])
+    except (OSError, ValueError):
+        old = []
+    for item in old:
+        if item.get("feed", item.get("source")) in failed and item["url"] not in seen and item["date"] >= cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"):
+            seen.add(item["url"])
+            items.append(item)
     items.sort(key=lambda x: x["date"], reverse=True)
     data = {
         "last_fetched": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
