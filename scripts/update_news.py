@@ -35,10 +35,13 @@ FEEDS = [
     ("Google News", GOOGLE_NEWS, re.compile(r"pok[eé]mon", re.I)),
 ]
 PER_SOURCE = 15
-# Google News also returns social posts, shops and card-game stories; skip those
-SKIP_PUBLISHERS = re.compile(
-    r"^(x|twitter|facebook|instagram|tiktok|threads|youtube|reddit|steam|google play|app store|"
-    r"gamestop|ebay|amazon|tcgplayer|limitless.*)$",
+# Google News also returns social posts, shops and old wiki pages, so only keep
+# stories from these publishers
+GOOD_PUBLISHERS = re.compile(
+    r"^(pokemon\.com|pok[eé]mon|the pok[eé]mon company.*|victory road|nintendo.*|serebii.*|pikalytics|"
+    r"rk9.*|pok[eé]beach.*|bulbagarden.*|bulbanews|dexerto|polygon|ign.*|game ?rant|eurogamer.*|"
+    r"nintendo life|my nintendo news|gonintendo|siliconera|the gamer|thegamer|vgc ?guide|"
+    r"pokemon blog|pok[eé]jungle.*|dot esports|esports\.gg|kotaku|the verge|video games chronicle|vgc)$",
     re.I,
 )
 SKIP_TITLES = re.compile(r"\b(tcg|trading card|psa \d+|graded|booster|pocket)\b", re.I)
@@ -126,7 +129,7 @@ def main():
             if source == "Google News" and " - " in title:
                 title, shown_source = title.rsplit(" - ", 1)
                 summary = ""  # Google's summary just repeats the title
-                if SKIP_PUBLISHERS.match(shown_source.strip()) or SKIP_TITLES.search(title):
+                if not GOOD_PUBLISHERS.match(shown_source.strip()) or SKIP_TITLES.search(title):
                     continue
             if title.lower() in seen:
                 continue
