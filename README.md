@@ -25,7 +25,7 @@
 3. GitHub Pages serves the website, which loads `meta_data.json` for live usage, tiers and the current regulation
 4. If the file is missing, the site falls back to its built-in estimates
 
-The same run also calls `scripts/update_news.py`, which reads VGC news feeds (Victory Road, r/VGC, plus Champions/VGC stories from PokéBeach and Serebii) into `news.json` for the site's News tab.
+The same run also calls `scripts/update_news.py`, which reads VGC news feeds (Victory Road and r/VGC, plus Champions/VGC stories from Bulbanews, PokéBeach and Google News) into `news.json` for the site's News tab.
 
 Run the updates locally with `python3 scripts/update_meta.py` and `python3 scripts/update_news.py`.
 

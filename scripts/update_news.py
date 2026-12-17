@@ -27,9 +27,10 @@ VGC_WORDS = re.compile(
 )
 FEEDS = [
     ("Victory Road", "https://victoryroad.pro/feed/", None),
-    ("r/VGC", "https://www.reddit.com/r/VGC/top/.rss?t=week", None),
+    ("r/VGC", "https://old.reddit.com/r/VGC/top/.rss?t=week", None),
+    ("Bulbanews", "https://bulbanews.bulbagarden.net/feed/", VGC_WORDS),
     ("PokéBeach", "https://www.pokebeach.com/feed", VGC_WORDS),
-    ("Serebii", "https://www.serebii.net/index.rss", VGC_WORDS),
+    ("Google News", "https://news.google.com/rss/search?q=%22Pokemon+Champions%22+OR+VGC+when:30d&hl=en-US&gl=US&ceid=US:en", VGC_WORDS),
 ]
 
 ATOM = "{http://www.w3.org/2005/Atom}"
