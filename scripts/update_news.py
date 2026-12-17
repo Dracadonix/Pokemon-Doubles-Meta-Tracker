@@ -35,6 +35,13 @@ FEEDS = [
     ("Google News", GOOGLE_NEWS, re.compile(r"pok[eé]mon", re.I)),
 ]
 PER_SOURCE = 15
+# Google News also returns social posts, shops and card-game stories; skip those
+SKIP_PUBLISHERS = re.compile(
+    r"^(x|twitter|facebook|instagram|tiktok|threads|youtube|reddit|steam|google play|app store|"
+    r"gamestop|ebay|amazon|tcgplayer|limitless.*)$",
+    re.I,
+)
+SKIP_TITLES = re.compile(r"\b(tcg|trading card|psa \d+|graded|booster|pocket)\b", re.I)
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 TAG_RE = re.compile(r"<[^>]+>")
@@ -119,6 +126,11 @@ def main():
             if source == "Google News" and " - " in title:
                 title, shown_source = title.rsplit(" - ", 1)
                 summary = ""  # Google's summary just repeats the title
+                if SKIP_PUBLISHERS.match(shown_source.strip()) or SKIP_TITLES.search(title):
+                    continue
+            if title.lower() in seen:
+                continue
+            seen.add(title.lower())
             if count >= PER_SOURCE:
                 break
             seen.add(link)
